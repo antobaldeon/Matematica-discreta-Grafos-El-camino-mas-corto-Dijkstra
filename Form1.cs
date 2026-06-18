@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -9,237 +10,491 @@ namespace SimuladorDijkstra;
 
 public partial class Form1 : Form
 {
-    class Nodo
-    {
-        public int Id { get; set; }
-        public Point Posicion { get; set; }
-    }
+    class Nodo { public int Id { get; set; } public Point Posicion { get; set; } }
+    class Arco  { public int Origen { get; set; } public int Destino { get; set; } public int Peso { get; set; } }
 
-    class Arco
-    {
-        public int Origen { get; set; }
-        public int Destino { get; set; }
-        public int Peso { get; set; }
-    }
-
+    // ── Lienzo ────────────────────────────────────────────────────────────────
     Panel lienzo = new Panel();
 
+    // ── Sección 1: Editar grafo ────────────────────────────────────────────────
     Button btnNodo = new Button();
     Button btnArco = new Button();
-    Button btnCalcular = new Button();
-    Button btnLimpiar = new Button();
-    Button btnEliminarNodo = new Button();
-    Button btnEliminarArco = new Button();
-
     TextBox txtPeso = new TextBox();
-    ComboBox cboInicio = new ComboBox();
-    ComboBox cboFinal = new ComboBox();
-    ComboBox cboEliminarNodo = new ComboBox();
-    ComboBox cboEliminarArco = new ComboBox();
-    TextBox txtResultados = new TextBox();
 
+    // ── Sección 2: Grafo aleatorio ─────────────────────────────────────────────
+    NumericUpDown nudNodos = new NumericUpDown();
+    NumericUpDown nudArcos = new NumericUpDown();
+    Button btnGrafoAleatorio = new Button();
+
+    // ── Sección 3: Eliminar ────────────────────────────────────────────────────
+    ComboBox cboEliminarNodo = new ComboBox();
+    Button   btnEliminarNodo = new Button();
+    ComboBox cboEliminarArco = new ComboBox();
+    Button   btnEliminarArco = new Button();
+    Button   btnLimpiar      = new Button();
+
+    // ── Sección 4: Calcular ────────────────────────────────────────────────────
+    ComboBox cboMetodo  = new ComboBox();
+    ComboBox cboInicio  = new ComboBox();
+    ComboBox cboFinal   = new ComboBox();
+    Button   btnCalcular      = new Button();
+    Button   btnConsultarRuta = new Button();
+
+    // ── Sección 5: Resultados ──────────────────────────────────────────────────
+    TextBox txtTiempo      = new TextBox();
+    TextBox txtResumen     = new TextBox();
+    TextBox txtCaminos     = new TextBox();
+    TextBox txtConclusion  = new TextBox();
+    TextBox txtCaminoCorto = new TextBox();
+    TextBox txtCostoTotal  = new TextBox();
+
+    DataGridView dgvMatrizDistancias = new DataGridView();
+    DataGridView dgvMatrizSiguiente  = new DataGridView();
+
+    // ── Estado ─────────────────────────────────────────────────────────────────
     List<Nodo> nodos = new List<Nodo>();
     List<Arco> arcos = new List<Arco>();
-    List<int> caminoMasCorto = new List<int>();
+    List<int>  caminoMasCorto = new List<int>();
+
+    int[,]? ultimaDistancia = null;
+    int[,]? ultimaSiguiente = null;
+    int nodosCuandoSeCalculoFloyd = 0;
 
     bool modoAgregarNodo = true;
     int? nodoOrigen = null;
-    int radio = 22;
+    int  radio = 22;
+    const int INFINITO = 999_999_999;
+    Random rng = new Random();
+
+    // ──────────────────────────────────────────────────────────────────────────
 
     public Form1()
     {
         InitializeComponent();
-
-        Text = "Simulador Dijkstra";
-        Width = 1080;
-        Height = 720;
+        Text          = "Simulador de caminos mas cortos";
+        Width         = 1180;
+        Height        = 760;
+        MinimumSize   = new Size(1050, 680);
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(245, 247, 250);
-        Font = new Font("Segoe UI", 10);
-
+        BackColor     = Color.FromArgb(240, 242, 246);
+        Font          = new Font("Segoe UI", 9);
         CrearInterfaz();
     }
 
+    // =========================================================================
+    // INTERFAZ — organizada en secciones con separadores visuales
+    // =========================================================================
+
     private void CrearInterfaz()
     {
-        Label titulo = new Label();
-        titulo.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        titulo.Text = "¿Cual es el camino mas corto?";
-        titulo.Location = new Point(20, 10);
-        titulo.Size = new Size(650, 35);
-        titulo.Font = new Font("Segoe UI", 16, FontStyle.Bold);
-        titulo.ForeColor = Color.White;
-        titulo.TextAlign = ContentAlignment.MiddleLeft;
-        titulo.BackColor = Color.DarkBlue;
-        titulo.BorderStyle = BorderStyle.FixedSingle;
-        Controls.Add(titulo);
+        // ── Barra de título ────────────────────────────────────────────────────
+        var barraTop = new Panel
+        {
+            Location  = new Point(0, 0),
+            Size      = new Size(1200, 46),
+            Anchor    = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = Color.FromArgb(30, 41, 59)
+        };
+        Controls.Add(barraTop);
 
-        lienzo.Location = new Point(20, 55);
-        lienzo.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        lienzo.Size = new Size(660, 590);
-        lienzo.BackColor = Color.FromArgb(252, 253, 255);
+        barraTop.Controls.Add(new Label
+        {
+            Text      = "  Simulador — Camino más corto",
+            Location  = new Point(0, 0),
+            Size      = new Size(800, 46),
+            Font      = new Font("Segoe UI", 13, FontStyle.Bold),
+            ForeColor = Color.White,
+            TextAlign = ContentAlignment.MiddleLeft
+        });
+
+        // Indicador de modo (arriba derecha)
+        Label lblModo = new Label
+        {
+            Name      = "lblModo",
+            Text      = "● Modo: agregar NODO",
+            Location  = new Point(750, 0),
+            Size      = new Size(380, 46),
+            Font      = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = Color.FromArgb(134, 239, 172),
+            TextAlign = ContentAlignment.MiddleRight,
+            Anchor    = AnchorStyles.Top | AnchorStyles.Right
+        };
+        barraTop.Controls.Add(lblModo);
+
+        // ── Lienzo ─────────────────────────────────────────────────────────────
+        lienzo.Location    = new Point(16, 58);
+        lienzo.Size        = new Size(680, 640);
+        lienzo.Anchor      = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+        lienzo.BackColor   = Color.FromArgb(252, 253, 255);
         lienzo.BorderStyle = BorderStyle.FixedSingle;
-        lienzo.Paint += DibujarGrafo;
+        lienzo.Paint      += DibujarGrafo;
         lienzo.MouseClick += Lienzo_MouseClick;
         Controls.Add(lienzo);
 
-        Panel panelLateral = new Panel();
-        panelLateral.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right;
-        panelLateral.Location = new Point(705, 55);
-        panelLateral.Size = new Size(330, 590);
-        panelLateral.BackColor = Color.White;
-        panelLateral.BorderStyle = BorderStyle.FixedSingle;
-        panelLateral.AutoScroll = true;
-        Controls.Add(panelLateral);
+        // ── Panel lateral (scroll) ──────────────────────────────────────────────
+        var panel = new Panel
+        {
+            Location    = new Point(712, 58),
+            Size        = new Size(430, 640),
+            Anchor      = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right,
+            BackColor   = Color.FromArgb(240, 242, 246),
+            AutoScroll  = true
+        };
+        Controls.Add(panel);
 
-        Label tituloPanel = new Label();
-        tituloPanel.Text = "Controles";
-        tituloPanel.Location = new Point(20, 15);
-        tituloPanel.Size = new Size(250, 30);
-        tituloPanel.Font = new Font("Segoe UI", 14, FontStyle.Bold);
-        tituloPanel.ForeColor = Color.FromArgb(30, 41, 59);
-        panelLateral.Controls.Add(tituloPanel);
+        int y = 10;   // cursor vertical dentro del panel
 
-        btnNodo.Text = "Agregar nodo";
-        btnNodo.Location = new Point(20, 60);
-        btnNodo.Size = new Size(285, 38);
-        btnNodo.Click += (s, e) =>
+        // ══════════════════════════════════════════════════════════════════════
+        // SECCIÓN 1 — EDITAR GRAFO
+        // ══════════════════════════════════════════════════════════════════════
+        AgregarSeparador(panel, "1  Editar grafo", ref y);
+
+        // Fila: [Agregar nodo] [Agregar arco]
+        btnNodo.Text     = "＋ Agregar nodo";
+        btnNodo.Location = new Point(12, y);
+        btnNodo.Size     = new Size(196, 36);
+        btnNodo.Click   += (s, e) =>
         {
             modoAgregarNodo = true;
             nodoOrigen = null;
+            lblModo.Text      = "● Modo: agregar NODO";
+            lblModo.ForeColor = Color.FromArgb(134, 239, 172);
             lienzo.Invalidate();
         };
-        panelLateral.Controls.Add(btnNodo);
+        panel.Controls.Add(btnNodo);
 
-        btnArco.Text = "Agregar arco";
-        btnArco.Location = new Point(20, 108);
-        btnArco.Size = new Size(285, 38);
-        btnArco.Click += (s, e) =>
+        btnArco.Text     = "⟶ Agregar arco";
+        btnArco.Location = new Point(216, y);
+        btnArco.Size     = new Size(196, 36);
+        btnArco.Click   += (s, e) =>
         {
             modoAgregarNodo = false;
             nodoOrigen = null;
+            lblModo.Text      = "● Modo: agregar ARCO";
+            lblModo.ForeColor = Color.FromArgb(253, 224, 71);
             lienzo.Invalidate();
         };
-        panelLateral.Controls.Add(btnArco);
+        panel.Controls.Add(btnArco);
+        y += 44;
 
-        Label lblPeso = new Label();
-        lblPeso.Text = "Peso del arco";
-        lblPeso.Location = new Point(20, 165);
-        lblPeso.Size = new Size(285, 25);
-        lblPeso.ForeColor = Color.FromArgb(51, 65, 85);
-        panelLateral.Controls.Add(lblPeso);
-
-        txtPeso.Location = new Point(20, 192);
-        txtPeso.Size = new Size(285, 30);
-        txtPeso.Text = "1";
+        // Peso del arco
+        AgregarLabel(panel, "Peso del arco", y); y += 20;
+        txtPeso.Location    = new Point(12, y);
+        txtPeso.Size        = new Size(100, 28);
+        txtPeso.Text        = "1";
         txtPeso.BorderStyle = BorderStyle.FixedSingle;
-        panelLateral.Controls.Add(txtPeso);
+        txtPeso.BackColor   = Color.White;
+        panel.Controls.Add(txtPeso);
 
-        Label lblInicio = new Label();
-        lblInicio.Text = "Nodo inicial";
-        lblInicio.Location = new Point(20, 235);
-        lblInicio.Size = new Size(285, 25);
-        lblInicio.ForeColor = Color.FromArgb(51, 65, 85);
-        panelLateral.Controls.Add(lblInicio);
+        // Nota aclaratoria al lado del peso
+        panel.Controls.Add(new Label
+        {
+            Text      = "← ingresar antes de conectar dos nodos",
+            Location  = new Point(120, y + 5),
+            Size      = new Size(280, 18),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Font      = new Font("Segoe UI", 8)
+        });
+        y += 36;
 
-        cboInicio.Location = new Point(20, 262);
-        cboInicio.Size = new Size(285, 30);
-        cboInicio.DropDownStyle = ComboBoxStyle.DropDownList;
-        panelLateral.Controls.Add(cboInicio);
+        // ══════════════════════════════════════════════════════════════════════
+        // SECCIÓN 2 — GRAFO ALEATORIO
+        // ══════════════════════════════════════════════════════════════════════
+        AgregarSeparador(panel, "2  Grafo aleatorio", ref y);
 
-        Label lblFinal = new Label();
-        lblFinal.Text = "Nodo final";
-        lblFinal.Location = new Point(20, 305);
-        lblFinal.Size = new Size(285, 25);
-        lblFinal.ForeColor = Color.FromArgb(51, 65, 85);
-        panelLateral.Controls.Add(lblFinal);
+        AgregarLabel(panel, "Nodos", y);
+        var lblArcosRnd = new Label { Text = "Arcos", Location = new Point(120, y), Size = new Size(60, 18), ForeColor = Color.FromArgb(51, 65, 85) };
+        panel.Controls.Add(lblArcosRnd);
+        y += 20;
 
-        cboFinal.Location = new Point(20, 332);
-        cboFinal.Size = new Size(285, 30);
-        cboFinal.DropDownStyle = ComboBoxStyle.DropDownList;
-        panelLateral.Controls.Add(cboFinal);
+        nudNodos.Location = new Point(12,  y);
+        nudNodos.Size     = new Size(80, 26);
+        nudNodos.Minimum  = 2; nudNodos.Maximum = 15; nudNodos.Value = 5;
+        nudNodos.BackColor = Color.White;
+        panel.Controls.Add(nudNodos);
 
-        btnCalcular.Text = "Calcular caminos";
-        btnCalcular.Location = new Point(20, 382);
-        btnCalcular.Size = new Size(285, 38);
-        btnCalcular.Click += (s, e) => CalcularCaminos();
-        panelLateral.Controls.Add(btnCalcular);
+        nudArcos.Location = new Point(120, y);
+        nudArcos.Size     = new Size(80, 26);
+        nudArcos.Minimum  = 1; nudArcos.Maximum = 50; nudArcos.Value = 7;
+        nudArcos.BackColor = Color.White;
+        panel.Controls.Add(nudArcos);
 
-        btnLimpiar.Text = "Limpiar";
-        btnLimpiar.Location = new Point(20, 430);
-        btnLimpiar.Size = new Size(285, 38);
-        btnLimpiar.Click += (s, e) => Limpiar();
-        panelLateral.Controls.Add(btnLimpiar);
+        btnGrafoAleatorio.Text     = "Generar grafo";
+        btnGrafoAleatorio.Location = new Point(216, y - 1);
+        btnGrafoAleatorio.Size     = new Size(196, 28);
+        btnGrafoAleatorio.Click   += (s, e) => GenerarGrafoAleatorio();
+        panel.Controls.Add(btnGrafoAleatorio);
+        y += 36;
 
-        Label lblEliminarNodo = new Label();
-        lblEliminarNodo.Text = "Eliminar nodo";
-        lblEliminarNodo.Location = new Point(20, 485);
-        lblEliminarNodo.Size = new Size(285, 25);
-        panelLateral.Controls.Add(lblEliminarNodo);
+        // ══════════════════════════════════════════════════════════════════════
+        // SECCIÓN 3 — ELIMINAR / LIMPIAR
+        // ══════════════════════════════════════════════════════════════════════
+        AgregarSeparador(panel, "3  Eliminar", ref y);
 
-        cboEliminarNodo.Location = new Point(20, 512);
-        cboEliminarNodo.Size = new Size(180, 30);
+        // Fila eliminar nodo
+        AgregarLabel(panel, "Nodo a eliminar", y); y += 20;
+        cboEliminarNodo.Location      = new Point(12, y);
+        cboEliminarNodo.Size          = new Size(290, 26);
         cboEliminarNodo.DropDownStyle = ComboBoxStyle.DropDownList;
-        panelLateral.Controls.Add(cboEliminarNodo);
+        cboEliminarNodo.BackColor     = Color.White;
+        panel.Controls.Add(cboEliminarNodo);
 
-        btnEliminarNodo.Text = "Eliminar";
-        btnEliminarNodo.Location = new Point(210, 512);
-        btnEliminarNodo.Size = new Size(95, 30);
-        btnEliminarNodo.Click += (s, e) => EliminarNodo();
-        panelLateral.Controls.Add(btnEliminarNodo);
+        btnEliminarNodo.Text     = "Eliminar";
+        btnEliminarNodo.Location = new Point(312, y);
+        btnEliminarNodo.Size     = new Size(100, 26);
+        btnEliminarNodo.Click   += (s, e) => EliminarNodo();
+        panel.Controls.Add(btnEliminarNodo);
+        y += 34;
 
-        Label lblEliminarArco = new Label();
-        lblEliminarArco.Text = "Eliminar arco";
-        lblEliminarArco.Location = new Point(20, 552);
-        lblEliminarArco.Size = new Size(285, 25);
-        panelLateral.Controls.Add(lblEliminarArco);
-
-        cboEliminarArco.Location = new Point(20, 579);
-        cboEliminarArco.Size = new Size(180, 30);
+        // Fila eliminar arco
+        AgregarLabel(panel, "Arco a eliminar", y); y += 20;
+        cboEliminarArco.Location      = new Point(12, y);
+        cboEliminarArco.Size          = new Size(290, 26);
         cboEliminarArco.DropDownStyle = ComboBoxStyle.DropDownList;
-        panelLateral.Controls.Add(cboEliminarArco);
+        cboEliminarArco.BackColor     = Color.White;
+        panel.Controls.Add(cboEliminarArco);
 
-        btnEliminarArco.Text = "Eliminar";
-        btnEliminarArco.Location = new Point(210, 579);
-        btnEliminarArco.Size = new Size(95, 30);
-        btnEliminarArco.Click += (s, e) => EliminarArco();
-        panelLateral.Controls.Add(btnEliminarArco);
+        btnEliminarArco.Text     = "Eliminar";
+        btnEliminarArco.Location = new Point(312, y);
+        btnEliminarArco.Size     = new Size(100, 26);
+        btnEliminarArco.Click   += (s, e) => EliminarArco();
+        panel.Controls.Add(btnEliminarArco);
+        y += 34;
 
-        Label lblResultados = new Label();
-        lblResultados.Text = "Resultados";
-        lblResultados.Location = new Point(45, 630);
-        lblResultados.Size = new Size(285, 25);
-        lblResultados.Font = new Font("Segoe UI", 10, FontStyle.Bold);
-        lblResultados.ForeColor = Color.FromArgb(30, 41, 59);
-        panelLateral.Controls.Add(lblResultados);
+        // Limpiar todo
+        btnLimpiar.Text     = "🗑  Limpiar todo el grafo";
+        btnLimpiar.Location = new Point(12, y);
+        btnLimpiar.Size     = new Size(400, 30);
+        btnLimpiar.Click   += (s, e) => Limpiar();
+        panel.Controls.Add(btnLimpiar);
+        y += 38;
 
-        txtResultados.Location = new Point(20, 657);
-        txtResultados.Size = new Size(285, 300);
-        txtResultados.Multiline = true;
-        txtResultados.ScrollBars = ScrollBars.Vertical;
-        txtResultados.ReadOnly = true;
-        txtResultados.BackColor = Color.FromArgb(248, 250, 252);
-        txtResultados.BorderStyle = BorderStyle.FixedSingle;
-        txtResultados.Font = new Font("Consolas", 8);
-        panelLateral.Controls.Add(txtResultados);
+        // ══════════════════════════════════════════════════════════════════════
+        // SECCIÓN 4 — CALCULAR
+        // ══════════════════════════════════════════════════════════════════════
+        AgregarSeparador(panel, "4  Calcular camino más corto", ref y);
 
-        EstiloBoton(btnNodo, Color.FromArgb(37, 99, 235));
-        EstiloBoton(btnArco, Color.FromArgb(14, 165, 133));
-        EstiloBoton(btnCalcular, Color.FromArgb(220, 38, 38));
-        EstiloBoton(btnLimpiar, Color.FromArgb(100, 116, 139));
-        EstiloBoton(btnEliminarNodo, Color.FromArgb(234, 88, 12));
-        EstiloBoton(btnEliminarArco, Color.FromArgb(234, 88, 12));
+        // Fila: Método
+        AgregarLabel(panel, "Algoritmo", y); y += 20;
+        cboMetodo.Location      = new Point(12, y);
+        cboMetodo.Size          = new Size(400, 26);
+        cboMetodo.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboMetodo.BackColor     = Color.White;
+        cboMetodo.Items.AddRange(new object[] { "Dijkstra", "Floyd-Warshall" });
+        cboMetodo.SelectedIndex = 0;
+        cboMetodo.SelectedIndexChanged += (s, e) =>
+        {
+            bool esDijkstra = cboMetodo.SelectedItem?.ToString() == "Dijkstra";
+            btnConsultarRuta.Visible    = !esDijkstra;
+            dgvMatrizDistancias.Visible = false;
+            dgvMatrizSiguiente.Visible  = false;
+        };
+        panel.Controls.Add(cboMetodo);
+        y += 34;
+
+        // Fila: Nodo inicio y fin lado a lado
+        AgregarLabel(panel, "Nodo origen", y);
+        var lblFin = new Label { Text = "Nodo destino", Location = new Point(216, y), Size = new Size(196, 18), ForeColor = Color.FromArgb(51, 65, 85) };
+        panel.Controls.Add(lblFin);
+        y += 20;
+
+        cboInicio.Location      = new Point(12, y);
+        cboInicio.Size          = new Size(196, 26);
+        cboInicio.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboInicio.BackColor     = Color.White;
+        panel.Controls.Add(cboInicio);
+
+        cboFinal.Location      = new Point(216, y);
+        cboFinal.Size          = new Size(196, 26);
+        cboFinal.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboFinal.BackColor     = Color.White;
+        panel.Controls.Add(cboFinal);
+        y += 34;
+
+        // Botones calcular / consultar
+        btnCalcular.Text     = "▶  Calcular";
+        btnCalcular.Location = new Point(12, y);
+        btnCalcular.Size     = new Size(196, 36);
+        btnCalcular.Click   += (s, e) => CalcularSegunMetodo();
+        panel.Controls.Add(btnCalcular);
+
+        btnConsultarRuta.Text     = "Consultar ruta (Floyd)";
+        btnConsultarRuta.Location = new Point(216, y);
+        btnConsultarRuta.Size     = new Size(196, 36);
+        btnConsultarRuta.Visible  = false;
+        btnConsultarRuta.Click   += (s, e) => ConsultarRutaFloyd();
+        panel.Controls.Add(btnConsultarRuta);
+        y += 44;
+
+        // ══════════════════════════════════════════════════════════════════════
+        // SECCIÓN 5 — RESULTADOS
+        // ══════════════════════════════════════════════════════════════════════
+        AgregarSeparador(panel, "5  Resultados", ref y);
+
+        // Tiempo de ejecución — caja especial verde
+        AgregarLabel(panel, "Tiempo de ejecución", y); y += 20;
+        txtTiempo.Location    = new Point(12, y);
+        txtTiempo.Size        = new Size(400, 90);
+        txtTiempo.Multiline   = true;
+        txtTiempo.ReadOnly    = true;
+        txtTiempo.BackColor   = Color.FromArgb(236, 253, 245);
+        txtTiempo.ForeColor   = Color.FromArgb(6, 95, 70);
+        txtTiempo.BorderStyle = BorderStyle.FixedSingle;
+        txtTiempo.Font        = new Font("Consolas", 8, FontStyle.Bold);
+        panel.Controls.Add(txtTiempo);
+        y += 98;
+
+        // Cajas de resultado estándar
+        AgregarCajaResultado(panel, "Resumen",           txtResumen,     ref y, 50);
+        AgregarCajaResultado(panel, "Todos los caminos", txtCaminos,     ref y, 110);
+        AgregarCajaResultado(panel, "Conclusión",        txtConclusion,  ref y, 42);
+        AgregarCajaResultado(panel, "Camino más corto",  txtCaminoCorto, ref y, 36);
+        AgregarCajaResultado(panel, "Costo total",       txtCostoTotal,  ref y, 36);
+
+        // Matrices Floyd (ocultas por defecto)
+        AgregarLabel(panel, "Matriz de distancias (Floyd-Warshall)", y); y += 20;
+        dgvMatrizDistancias.Location          = new Point(12, y);
+        dgvMatrizDistancias.Size              = new Size(400, 160);
+        dgvMatrizDistancias.ReadOnly          = true;
+        dgvMatrizDistancias.AllowUserToAddRows    = false;
+        dgvMatrizDistancias.AllowUserToDeleteRows = false;
+        dgvMatrizDistancias.RowHeadersVisible = true;
+        dgvMatrizDistancias.Visible           = false;
+        dgvMatrizDistancias.BackgroundColor   = Color.White;
+        panel.Controls.Add(dgvMatrizDistancias);
+        y += 168;
+
+        AgregarLabel(panel, "Matriz siguiente (Floyd-Warshall)", y); y += 20;
+        dgvMatrizSiguiente.Location          = new Point(12, y);
+        dgvMatrizSiguiente.Size              = new Size(400, 160);
+        dgvMatrizSiguiente.ReadOnly          = true;
+        dgvMatrizSiguiente.AllowUserToAddRows    = false;
+        dgvMatrizSiguiente.AllowUserToDeleteRows = false;
+        dgvMatrizSiguiente.RowHeadersVisible = true;
+        dgvMatrizSiguiente.Visible           = false;
+        dgvMatrizSiguiente.BackgroundColor   = Color.White;
+        panel.Controls.Add(dgvMatrizSiguiente);
+        y += 168;
+
+        // ── Aplicar estilos ────────────────────────────────────────────────────
+        EstiloBoton(btnNodo,           Color.FromArgb(37,  99, 235));
+        EstiloBoton(btnArco,           Color.FromArgb(14, 165, 133));
+        EstiloBoton(btnCalcular,       Color.FromArgb(220,  38,  38));
+        EstiloBoton(btnConsultarRuta,  Color.FromArgb(37,  99, 235));
+        EstiloBoton(btnLimpiar,        Color.FromArgb(100, 116, 139));
+        EstiloBoton(btnEliminarNodo,   Color.FromArgb(234,  88,  12));
+        EstiloBoton(btnEliminarArco,   Color.FromArgb(234,  88,  12));
+        EstiloBoton(btnGrafoAleatorio, Color.FromArgb(109,  40, 217));
     }
 
-    private void EstiloBoton(Button boton, Color color)
+    // ── Helpers de UI ──────────────────────────────────────────────────────────
+
+    /// Dibuja un bloque de sección con fondo gris oscuro y título en blanco
+    private void AgregarSeparador(Panel panel, string titulo, ref int y)
     {
-        boton.BackColor = color;
-        boton.ForeColor = Color.White;
-        boton.FlatStyle = FlatStyle.Flat;
-        boton.FlatAppearance.BorderSize = 0;
-        boton.Font = new Font("Segoe UI", 10, FontStyle.Bold);
-        boton.Cursor = Cursors.Hand;
+        y += 6;
+        var bg = new Panel
+        {
+            Location  = new Point(0, y),
+            Size      = new Size(430, 26),
+            BackColor = Color.FromArgb(51, 65, 85)
+        };
+        bg.Controls.Add(new Label
+        {
+            Text      = titulo,
+            Location  = new Point(12, 0),
+            Size      = new Size(400, 26),
+            Font      = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = Color.White,
+            TextAlign = ContentAlignment.MiddleLeft
+        });
+        panel.Controls.Add(bg);
+        y += 32;
     }
+
+    private void AgregarLabel(Panel panel, string texto, int y)
+    {
+        panel.Controls.Add(new Label
+        {
+            Text      = texto,
+            Location  = new Point(12, y),
+            Size      = new Size(400, 18),
+            ForeColor = Color.FromArgb(51, 65, 85),
+            Font      = new Font("Segoe UI", 8)
+        });
+    }
+
+    private void AgregarCajaResultado(Panel panel, string titulo, TextBox cuadro, ref int y, int alto)
+    {
+        AgregarLabel(panel, titulo, y); y += 19;
+        cuadro.Location    = new Point(12, y);
+        cuadro.Size        = new Size(400, alto);
+        cuadro.Multiline   = true;
+        cuadro.ScrollBars  = ScrollBars.Vertical;
+        cuadro.ReadOnly    = true;
+        cuadro.BackColor   = Color.White;
+        cuadro.BorderStyle = BorderStyle.FixedSingle;
+        cuadro.Font        = new Font("Consolas", 8);
+        panel.Controls.Add(cuadro);
+        y += alto + 10;
+    }
+
+    private void EstiloBoton(Button b, Color color)
+    {
+        b.BackColor = color;
+        b.ForeColor = Color.White;
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderSize = 0;
+        b.Font   = new Font("Segoe UI", 9, FontStyle.Bold);
+        b.Cursor = Cursors.Hand;
+    }
+
+    // =========================================================================
+    // GRAFO ALEATORIO
+    // =========================================================================
+
+    private void GenerarGrafoAleatorio()
+    {
+        Limpiar();
+
+        int cantNodos = (int)nudNodos.Value;
+        int cantArcos = (int)nudArcos.Value;
+
+        int anchoL = lienzo.Width  - 80;
+        int altoL  = lienzo.Height - 80;
+
+        for (int i = 0; i < cantNodos; i++)
+        {
+            double angulo = 2 * Math.PI * i / cantNodos - Math.PI / 2;
+            int cx = lienzo.Width  / 2 + (int)(anchoL / 2.2 * Math.Cos(angulo));
+            int cy = lienzo.Height / 2 + (int)(altoL  / 2.2 * Math.Sin(angulo));
+            nodos.Add(new Nodo { Id = i + 1, Posicion = new Point(cx, cy) });
+        }
+
+        // Garantizar conectividad mínima
+        for (int i = 1; i < cantNodos; i++)
+            arcos.Add(new Arco { Origen = i, Destino = i + 1, Peso = rng.Next(1, 20) });
+
+        // Arcos extra aleatorios
+        int extra = Math.Max(0, cantArcos - (cantNodos - 1));
+        int intentos = 0;
+        while (extra > 0 && intentos++ < 500)
+        {
+            int o = rng.Next(1, cantNodos + 1);
+            int d = rng.Next(1, cantNodos + 1);
+            if (o == d || arcos.Any(a => a.Origen == o && a.Destino == d)) continue;
+            arcos.Add(new Arco { Origen = o, Destino = d, Peso = rng.Next(1, 20) });
+            extra--;
+        }
+
+        ActualizarDesplegables();
+        LimpiarResultados();
+        lienzo.Invalidate();
+    }
+
+    // =========================================================================
+    // INTERACCIÓN CON EL LIENZO
+    // =========================================================================
 
     private void Lienzo_MouseClick(object? sender, MouseEventArgs e)
     {
@@ -247,75 +502,48 @@ public partial class Form1 : Form
 
         if (modoAgregarNodo)
         {
-            Nodo nuevo = new Nodo();
-            nuevo.Id = nodos.Count + 1;
-            nuevo.Posicion = e.Location;
-
-            nodos.Add(nuevo);
+            nodos.Add(new Nodo { Id = nodos.Count + 1, Posicion = e.Location });
             ActualizarDesplegables();
+            LimpiarResultados();
             lienzo.Invalidate();
+            return;
         }
-        else
-        {
-            Nodo? nodoClic = BuscarNodo(e.Location);
 
-            if (nodoClic == null)
-                return;
+        Nodo? nodoClic = BuscarNodo(e.Location);
+        if (nodoClic == null) return;
 
-            if (nodoOrigen == null)
-            {
-                nodoOrigen = nodoClic.Id;
-                lienzo.Invalidate();
-            }
-            else
-            {
-                int origen = nodoOrigen.Value;
-                int destino = nodoClic.Id;
+        if (nodoOrigen == null) { nodoOrigen = nodoClic.Id; lienzo.Invalidate(); return; }
 
-                if (origen == destino)
-                {
-                    nodoOrigen = null;
-                    lienzo.Invalidate();
-                    return;
-                }
+        int origen = nodoOrigen.Value, destino = nodoClic.Id;
+        nodoOrigen = null;
 
-                if (!int.TryParse(txtPeso.Text, out int peso) || peso <= 0)
-                {
-                    MessageBox.Show("Ingrese un peso valido mayor que cero.");
-                    nodoOrigen = null;
-                    lienzo.Invalidate();
-                    return;
-                }
+        if (origen == destino) { lienzo.Invalidate(); return; }
 
-                arcos.Add(new Arco
-                {
-                    Origen = origen,
-                    Destino = destino,
-                    Peso = peso
-                });
+        if (!int.TryParse(txtPeso.Text, out int peso) || peso <= 0)
+        { MessageBox.Show("Ingrese un peso válido mayor que cero."); lienzo.Invalidate(); return; }
 
-                ActualizarDesplegables();
-                nodoOrigen = null;
-                lienzo.Invalidate();
-            }
-        }
+        if (!arcos.Any(a => a.Origen == origen && a.Destino == destino && a.Peso == peso))
+            arcos.Add(new Arco { Origen = origen, Destino = destino, Peso = peso });
+
+        InvalidarMatricesFloyd();
+        ActualizarDesplegables();
+        LimpiarResultados();
+        lienzo.Invalidate();
     }
 
-    private Nodo? BuscarNodo(Point punto)
+    private Nodo? BuscarNodo(Point p)
     {
-        foreach (Nodo nodo in nodos)
+        foreach (Nodo n in nodos)
         {
-            double distancia = Math.Sqrt(
-                Math.Pow(punto.X - nodo.Posicion.X, 2) +
-                Math.Pow(punto.Y - nodo.Posicion.Y, 2)
-            );
-
-            if (distancia <= radio)
-                return nodo;
+            double d = Math.Sqrt(Math.Pow(p.X - n.Posicion.X, 2) + Math.Pow(p.Y - n.Posicion.Y, 2));
+            if (d <= radio) return n;
         }
-
         return null;
     }
+
+    // =========================================================================
+    // DIBUJO
+    // =========================================================================
 
     private void DibujarGrafo(object? sender, PaintEventArgs e)
     {
@@ -325,423 +553,423 @@ public partial class Form1 : Form
 
         foreach (Arco arco in arcos)
         {
-            Nodo origen = nodos.First(n => n.Id == arco.Origen);
-            Nodo destino = nodos.First(n => n.Id == arco.Destino);
+            Nodo? on = nodos.FirstOrDefault(n => n.Id == arco.Origen);
+            Nodo? dn = nodos.FirstOrDefault(n => n.Id == arco.Destino);
+            if (on == null || dn == null) continue;
 
-            Point inicio = AcortarLinea(origen.Posicion, destino.Posicion, radio);
-            Point fin = AcortarLinea(destino.Posicion, origen.Posicion, radio);
+            Point ini = AcortarLinea(on.Posicion, dn.Posicion, radio);
+            Point fin = AcortarLinea(dn.Posicion, on.Posicion, radio);
 
-            bool hayArcoContrario = arcos.Any(a =>
-                a.Origen == arco.Destino &&
-                a.Destino == arco.Origen
-            );
+            if (arcos.Any(a => a.Origen == arco.Destino && a.Destino == arco.Origen))
+            { var sep = SepararLinea(ini, fin, 12); ini = sep[0]; fin = sep[1]; }
 
-            if (hayArcoContrario)
-            {
-                Point[] puntosSeparados = SepararLinea(inicio, fin, 12);
-                inicio = puntosSeparados[0];
-                fin = puntosSeparados[1];
-            }
+            bool enCamino = ArcoEstaEnCaminoCorto(arco);
+            using Pen lapiz = enCamino ? new Pen(Color.FromArgb(220, 38, 38), 4) : new Pen(Color.FromArgb(37, 99, 235), 2);
+            lapiz.CustomEndCap = enCamino ? new AdjustableArrowCap(8, 8) : new AdjustableArrowCap(6, 6);
+            g.DrawLine(lapiz, ini, fin);
 
-            bool perteneceAlCaminoCorto = ArcoEstaEnCaminoCorto(arco);
-
-            Pen lapiz = perteneceAlCaminoCorto
-                ? new Pen(Color.FromArgb(220, 38, 38), 4)
-                : new Pen(Color.FromArgb(37, 99, 235), 2);
-
-            lapiz.CustomEndCap = perteneceAlCaminoCorto
-                ? new AdjustableArrowCap(8, 8)
-                : new AdjustableArrowCap(6, 6);
-
-            g.DrawLine(lapiz, inicio, fin);
-
-            int medioX = (inicio.X + fin.X) / 2;
-            int medioY = (inicio.Y + fin.Y) / 2;
-
-            Rectangle cajaPeso = new Rectangle(medioX - 16, medioY - 13, 40, 26);
-            using SolidBrush fondoPeso = new SolidBrush(Color.White);
-            using Pen bordePeso = new Pen(Color.FromArgb(203, 213, 225));
-            using Font fuentePeso = new Font("Segoe UI", 9, FontStyle.Bold);
-
-            g.FillRectangle(fondoPeso, cajaPeso);
-            g.DrawRectangle(bordePeso, cajaPeso);
-            g.DrawString(arco.Peso.ToString(), fuentePeso, Brushes.Black, medioX - 5, medioY - 8);
-
-            lapiz.Dispose();
+            int mx = (ini.X + fin.X) / 2, my = (ini.Y + fin.Y) / 2;
+            var caja = new Rectangle(mx - 16, my - 13, 40, 26);
+            using var fp = new SolidBrush(Color.White);
+            using var bp = new Pen(Color.FromArgb(203, 213, 225));
+            using var ff = new Font("Segoe UI", 9, FontStyle.Bold);
+            g.FillRectangle(fp, caja); g.DrawRectangle(bp, caja);
+            g.DrawString(arco.Peso.ToString(), ff, Brushes.Black, mx - 5, my - 8);
         }
 
         foreach (Nodo nodo in nodos)
         {
-            Rectangle circulo = new Rectangle(
-                nodo.Posicion.X - radio,
-                nodo.Posicion.Y - radio,
-                radio * 2,
-                radio * 2
-            );
+            var circ  = new Rectangle(nodo.Posicion.X - radio, nodo.Posicion.Y - radio, radio * 2, radio * 2);
+            Color c   = Color.FromArgb(219, 234, 254);
+            if (caminoMasCorto.Contains(nodo.Id)) c = Color.FromArgb(254, 202, 202);
+            if (nodoOrigen == nodo.Id)             c = Color.FromArgb(253, 230, 138);
 
-            Color colorNodo = Color.FromArgb(219, 234, 254);
-
-            if (caminoMasCorto.Contains(nodo.Id))
-                colorNodo = Color.FromArgb(254, 202, 202);
-
-            if (nodoOrigen == nodo.Id)
-                colorNodo = Color.FromArgb(253, 230, 138);
-
-            using SolidBrush relleno = new SolidBrush(colorNodo);
-            using Pen bordeNodo = new Pen(Color.FromArgb(45, 55, 72), 2);
-            using Font fuenteNodo = new Font("Segoe UI", 10, FontStyle.Bold);
-            using StringFormat formato = new StringFormat();
-
-            formato.Alignment = StringAlignment.Center;
-            formato.LineAlignment = StringAlignment.Center;
-
-            g.FillEllipse(relleno, circulo);
-            g.DrawEllipse(bordeNodo, circulo);
-            g.DrawString(nodo.Id.ToString(), fuenteNodo, Brushes.Black, circulo, formato);
+            using var rel = new SolidBrush(c);
+            using var bor = new Pen(Color.FromArgb(45, 55, 72), 2);
+            using var fn  = new Font("Segoe UI", 10, FontStyle.Bold);
+            using var sf  = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.FillEllipse(rel, circ); g.DrawEllipse(bor, circ);
+            g.DrawString(nodo.Id.ToString(), fn, Brushes.Black, circ, sf);
         }
     }
 
     private bool ArcoEstaEnCaminoCorto(Arco arco)
     {
         for (int i = 0; i < caminoMasCorto.Count - 1; i++)
-        {
-            if (caminoMasCorto[i] == arco.Origen &&
-                caminoMasCorto[i + 1] == arco.Destino)
+            if (caminoMasCorto[i] == arco.Origen && caminoMasCorto[i + 1] == arco.Destino)
             {
-                int menorPeso = arcos
-                    .Where(a => a.Origen == arco.Origen && a.Destino == arco.Destino)
-                    .Min(a => a.Peso);
-
-                return arco.Peso == menorPeso;
+                int min = arcos.Where(a => a.Origen == arco.Origen && a.Destino == arco.Destino).Min(a => a.Peso);
+                return arco.Peso == min;
             }
-        }
-
         return false;
     }
 
-    private Point AcortarLinea(Point desde, Point hacia, int distancia)
+    private Point AcortarLinea(Point desde, Point hacia, int dist)
     {
-        double dx = hacia.X - desde.X;
-        double dy = hacia.Y - desde.Y;
-        double longitud = Math.Sqrt(dx * dx + dy * dy);
-
-        if (longitud == 0)
-            return desde;
-
-        int x = desde.X + (int)(dx / longitud * distancia);
-        int y = desde.Y + (int)(dy / longitud * distancia);
-
-        return new Point(x, y);
+        double dx = hacia.X - desde.X, dy = hacia.Y - desde.Y;
+        double lon = Math.Sqrt(dx * dx + dy * dy);
+        if (lon == 0) return desde;
+        return new Point(desde.X + (int)(dx / lon * dist), desde.Y + (int)(dy / lon * dist));
     }
 
-    private Point[] SepararLinea(Point inicio, Point fin, int separacion)
+    private Point[] SepararLinea(Point ini, Point fin, int sep)
     {
-        double dx = fin.X - inicio.X;
-        double dy = fin.Y - inicio.Y;
-        double longitud = Math.Sqrt(dx * dx + dy * dy);
-
-        if (longitud == 0)
-            return new Point[] { inicio, fin };
-
-        double normalX = -dy / longitud;
-        double normalY = dx / longitud;
-
-        Point nuevoInicio = new Point(
-            inicio.X + (int)(normalX * separacion),
-            inicio.Y + (int)(normalY * separacion)
-        );
-
-        Point nuevoFin = new Point(
-            fin.X + (int)(normalX * separacion),
-            fin.Y + (int)(normalY * separacion)
-        );
-
-        return new Point[] { nuevoInicio, nuevoFin };
-    }
-
-    private void CalcularCaminos()
-    {
-        if (cboInicio.SelectedItem == null || cboFinal.SelectedItem == null)
+        double dx = fin.X - ini.X, dy = fin.Y - ini.Y;
+        double lon = Math.Sqrt(dx * dx + dy * dy);
+        if (lon == 0) return new[] { ini, fin };
+        double nx = -dy / lon, ny = dx / lon;
+        return new[]
         {
-            MessageBox.Show("Seleccione nodo inicial y nodo final.");
-            return;
-        }
+            new Point(ini.X + (int)(nx * sep), ini.Y + (int)(ny * sep)),
+            new Point(fin.X + (int)(nx * sep), fin.Y + (int)(ny * sep))
+        };
+    }
+
+    // =========================================================================
+    // CÁLCULO
+    // =========================================================================
+
+    private void CalcularSegunMetodo()
+    {
+        if (cboMetodo.SelectedItem?.ToString() == "Dijkstra") CalcularDijkstra();
+        else CalcularFloydWarshall();
+    }
+
+    // ── Dijkstra ──────────────────────────────────────────────────────────────
+
+    private void CalcularDijkstra()
+    {
+        dgvMatrizDistancias.Visible = false;
+        dgvMatrizSiguiente.Visible  = false;
+
+        if (nodos.Count == 0) { MessageBox.Show("No hay nodos en el grafo."); return; }
+        if (cboInicio.SelectedItem == null || cboFinal.SelectedItem == null)
+        { MessageBox.Show("Seleccione nodo origen y destino."); return; }
 
         int inicio = Convert.ToInt32(cboInicio.SelectedItem);
-        int final = Convert.ToInt32(cboFinal.SelectedItem);
+        int final  = Convert.ToInt32(cboFinal.SelectedItem);
+        if (inicio == final) { MessageBox.Show("El origen y el destino no pueden ser el mismo nodo."); return; }
 
-        List<List<int>> caminos = new List<List<int>>();
-        List<int> caminoActual = new List<int>();
-        bool[] visitado = new bool[nodos.Count + 1];
+        int maxId = nodos.Max(n => n.Id);
 
-        BuscarCaminos(inicio, final, visitado, caminoActual, caminos);
+        var swBrute = Stopwatch.StartNew();
+        var todosCaminos = new List<List<int>>();
+        BuscarCaminos(inicio, final, new bool[maxId + 1], new List<int>(), todosCaminos, maxId);
+        swBrute.Stop();
 
-        var resultadoDijkstra = Dijkstra(inicio, final);
-        caminoMasCorto = resultadoDijkstra.camino;
-        int costoCorto = resultadoDijkstra.costo;
+        var swDijk = Stopwatch.StartNew();
+        var (camino, costo) = Dijkstra(inicio, final);
+        swDijk.Stop();
 
-        txtResultados.Clear();
+        caminoMasCorto = camino;
+        LimpiarResultados();
+        MostrarTiempo("Dijkstra", swDijk.Elapsed, swBrute.Elapsed);
 
-        txtResultados.AppendText("Caminos encontrados: " + caminos.Count + Environment.NewLine);
-        txtResultados.AppendText(Environment.NewLine);
-        txtResultados.AppendText("Caminos:" + Environment.NewLine);
+        txtResumen.Text =
+            "Método : Dijkstra" + Environment.NewLine +
+            "Nodos  : " + nodos.Count + "   Arcos : " + arcos.Count + Environment.NewLine +
+            "Caminos encontrados : " + todosCaminos.Count;
 
-        foreach (var camino in caminos)
-        {
-            int costo = CalcularCostoCamino(camino);
-            txtResultados.AppendText(". " + string.Join(" - ", camino) + " (costo " + costo + ")" + Environment.NewLine);
-        }
-
-        txtResultados.AppendText(Environment.NewLine);
-        txtResultados.AppendText("Por tanto, el camino mas corto desde el nodo " + inicio);
-        txtResultados.AppendText(" hasta el nodo " + final + " es:" + Environment.NewLine);
-        txtResultados.AppendText(Environment.NewLine);
-
-        if (caminoMasCorto.Count == 0)
-        {
-            txtResultados.AppendText("No existe camino." + Environment.NewLine);
-            lienzo.Invalidate();
-            return;
-        }
-
-        txtResultados.AppendText(string.Join("-", caminoMasCorto) + Environment.NewLine);
-        txtResultados.AppendText(Environment.NewLine);
-        txtResultados.AppendText("Costo total:" + Environment.NewLine);
-        txtResultados.AppendText(DetalleCosto(caminoMasCorto) + " = " + costoCorto);
-
-        lienzo.Invalidate();
-    }
-
-    private void BuscarCaminos(
-        int actual,
-        int final,
-        bool[] visitado,
-        List<int> caminoActual,
-        List<List<int>> caminos)
-    {
-        visitado[actual] = true;
-        caminoActual.Add(actual);
-
-        if (actual == final)
-        {
-            caminos.Add(new List<int>(caminoActual));
-        }
+        if (todosCaminos.Count == 0)
+            txtCaminos.Text = "No existe ningún camino entre estos nodos.";
         else
-        {
-            foreach (Arco arco in arcos.Where(a => a.Origen == actual))
-            {
-                if (!visitado[arco.Destino])
-                {
-                    BuscarCaminos(arco.Destino, final, visitado, caminoActual, caminos);
-                }
-            }
-        }
+            foreach (var c in todosCaminos)
+                txtCaminos.AppendText("• " + string.Join(" → ", c) + "  (costo " + CalcularCostoCamino(c) + ")" + Environment.NewLine);
 
-        caminoActual.RemoveAt(caminoActual.Count - 1);
-        visitado[actual] = false;
+        EscribirConclusion(inicio, final, caminoMasCorto, costo);
+        lienzo.Invalidate();
     }
 
     private (List<int> camino, int costo) Dijkstra(int inicio, int final)
     {
-        int cantidad = nodos.Count;
-        int infinito = 999999;
+        int n = nodos.Count;
+        int[] dist = new int[n + 1]; bool[] vis = new bool[n + 1]; int[] ant = new int[n + 1];
+        for (int i = 1; i <= n; i++) { dist[i] = INFINITO; ant[i] = -1; }
+        dist[inicio] = 0;
 
-        int[] distancia = new int[cantidad + 1];
-        bool[] visitado = new bool[cantidad + 1];
-        int[] anterior = new int[cantidad + 1];
-
-        for (int i = 1; i <= cantidad; i++)
+        for (int iter = 0; iter < n; iter++)
         {
-            distancia[i] = infinito;
-            visitado[i] = false;
-            anterior[i] = -1;
-        }
+            int actual = -1, menor = INFINITO;
+            for (int j = 1; j <= n; j++)
+                if (!vis[j] && dist[j] < menor) { menor = dist[j]; actual = j; }
+            if (actual == -1 || actual == final) break;
+            vis[actual] = true;
 
-        distancia[inicio] = 0;
-
-        for (int i = 1; i <= cantidad; i++)
-        {
-            int actual = -1;
-            int menor = infinito;
-
-            for (int j = 1; j <= cantidad; j++)
+            foreach (var g in arcos.Where(a => a.Origen == actual).GroupBy(a => a.Destino)
+                                   .Select(g => new { g.Key, Peso = g.Min(a => a.Peso) }))
             {
-                if (!visitado[j] && distancia[j] < menor)
-                {
-                    menor = distancia[j];
-                    actual = j;
-                }
-            }
-
-            if (actual == -1)
-                break;
-
-            visitado[actual] = true;
-
-            foreach (Arco arco in arcos.Where(a => a.Origen == actual))
-            {
-                int nuevaDistancia = distancia[actual] + arco.Peso;
-
-                if (nuevaDistancia < distancia[arco.Destino])
-                {
-                    distancia[arco.Destino] = nuevaDistancia;
-                    anterior[arco.Destino] = actual;
-                }
+                if (vis[g.Key]) continue;
+                int nueva = dist[actual] + g.Peso;
+                if (nueva < dist[g.Key]) { dist[g.Key] = nueva; ant[g.Key] = actual; }
             }
         }
 
-        if (distancia[final] == infinito)
-            return (new List<int>(), infinito);
+        if (dist[final] == INFINITO) return (new List<int>(), INFINITO);
 
-        List<int> camino = new List<int>();
-        int nodo = final;
-
-        while (nodo != -1)
-        {
-            camino.Add(nodo);
-            nodo = anterior[nodo];
-        }
-
+        var camino = new List<int>();
+        for (int nodo = final; nodo != -1; nodo = ant[nodo]) camino.Add(nodo);
         camino.Reverse();
-        return (camino, distancia[final]);
+        if (camino[0] != inicio) return (new List<int>(), INFINITO);
+        return (camino, dist[final]);
+    }
+
+    private void BuscarCaminos(int actual, int final, bool[] vis, List<int> actual2, List<List<int>> caminos, int maxId)
+    {
+        if (actual < 0 || actual > maxId) return;
+        vis[actual] = true; actual2.Add(actual);
+        if (actual == final) caminos.Add(new List<int>(actual2));
+        else foreach (Arco a in arcos.Where(a => a.Origen == actual))
+            if (a.Destino <= maxId && !vis[a.Destino])
+                BuscarCaminos(a.Destino, final, vis, actual2, caminos, maxId);
+        actual2.RemoveAt(actual2.Count - 1); vis[actual] = false;
+    }
+
+    // ── Floyd-Warshall ────────────────────────────────────────────────────────
+
+    private void CalcularFloydWarshall()
+    {
+        if (nodos.Count == 0) { MessageBox.Show("No hay nodos en el grafo."); return; }
+
+        var sw = Stopwatch.StartNew();
+        var (distancias, siguiente) = FloydWarshall();
+        sw.Stop();
+
+        ultimaDistancia = distancias; ultimaSiguiente = siguiente;
+        nodosCuandoSeCalculoFloyd = nodos.Count;
+
+        MostrarMatrizDistancias(ultimaDistancia);
+        MostrarMatrizSiguiente(ultimaSiguiente);
+        LimpiarResultados();
+        caminoMasCorto.Clear();
+        MostrarTiempo("Floyd-Warshall", sw.Elapsed, null);
+
+        txtResumen.Text =
+            "Método : Floyd-Warshall" + Environment.NewLine +
+            "Nodos  : " + nodos.Count + "   Arcos : " + arcos.Count + Environment.NewLine +
+            "Calcula caminos mínimos entre TODOS los pares.";
+
+        txtCaminos.Text   = "Seleccione origen y destino, luego presione 'Consultar ruta (Floyd)'.";
+        txtConclusion.Text = "Ver matriz de distancias para todos los pares.";
+
+        dgvMatrizDistancias.Visible = true;
+        dgvMatrizSiguiente.Visible  = true;
+        lienzo.Invalidate();
+    }
+
+    private (int[,], int[,]) FloydWarshall()
+    {
+        int n = nodos.Count;
+        var dist = new int[n + 1, n + 1]; var sig = new int[n + 1, n + 1];
+        for (int i = 1; i <= n; i++) for (int j = 1; j <= n; j++)
+        { dist[i,j] = (i==j) ? 0 : INFINITO; sig[i,j] = (i==j) ? j : -1; }
+
+        foreach (Arco a in arcos)
+            if (a.Peso < dist[a.Origen, a.Destino]) { dist[a.Origen, a.Destino] = a.Peso; sig[a.Origen, a.Destino] = a.Destino; }
+
+        for (int k = 1; k <= n; k++) for (int i = 1; i <= n; i++)
+        {
+            if (dist[i,k] == INFINITO) continue;
+            for (int j = 1; j <= n; j++)
+            {
+                if (dist[k,j] == INFINITO) continue;
+                int nv = dist[i,k] + dist[k,j];
+                if (nv < dist[i,j]) { dist[i,j] = nv; sig[i,j] = sig[i,k]; }
+            }
+        }
+        return (dist, sig);
+    }
+
+    private void ConsultarRutaFloyd()
+    {
+        if (ultimaDistancia == null || ultimaSiguiente == null)
+        { MessageBox.Show("Primero ejecute Floyd-Warshall."); return; }
+        if (nodos.Count != nodosCuandoSeCalculoFloyd)
+        { MessageBox.Show("El grafo cambió. Ejecute Floyd-Warshall de nuevo."); return; }
+        if (cboInicio.SelectedItem == null || cboFinal.SelectedItem == null)
+        { MessageBox.Show("Seleccione origen y destino."); return; }
+
+        int inicio = Convert.ToInt32(cboInicio.SelectedItem);
+        int final  = Convert.ToInt32(cboFinal.SelectedItem);
+
+        if (inicio == final) { txtCaminoCorto.Text = inicio.ToString(); txtCostoTotal.Text = "0"; lienzo.Invalidate(); return; }
+
+        caminoMasCorto = ReconstruirCaminoFloyd(inicio, final, ultimaSiguiente, nodosCuandoSeCalculoFloyd);
+        if (caminoMasCorto.Count == 0)
+        { txtCaminoCorto.Text = "No existe camino"; txtCostoTotal.Text = "INF"; }
+        else
+        { txtCaminoCorto.Text = string.Join(" → ", caminoMasCorto); txtCostoTotal.Text = ultimaDistancia[inicio, final].ToString(); }
+        lienzo.Invalidate();
+    }
+
+    private List<int> ReconstruirCaminoFloyd(int inicio, int final, int[,] sig, int n)
+    {
+        if (sig[inicio, final] == -1) return new List<int>();
+        var camino = new List<int> { inicio };
+        int actual = inicio, pasos = 0;
+        while (actual != final)
+        {
+            actual = sig[actual, final];
+            if (actual == -1) return new List<int>();
+            camino.Add(actual);
+            if (++pasos > n) return new List<int>();
+        }
+        return camino;
+    }
+
+    // =========================================================================
+    // TIEMPO
+    // =========================================================================
+
+    private void MostrarTiempo(string metodo, TimeSpan t, TimeSpan? tBrute)
+    {
+        int v = nodos.Count, e = arcos.Count;
+        long opsDijk  = (long)v * v;
+        long opsFloyd = (long)v * v * v;
+
+        string lineas =
+            $"Algoritmo   : {metodo}" + Environment.NewLine +
+            $"Tiempo      : {FormatTiempo(t)}" +
+            (tBrute.HasValue ? $"  (+búsqueda exhaustiva: {FormatTiempo(tBrute.Value)})" : "") + Environment.NewLine +
+            $"Nodos V={v}  Arcos E={e}" + Environment.NewLine +
+            (metodo == "Dijkstra"
+                ? $"O(V²) = {opsDijk:N0} ops  |  Floyd sería O(V³) = {opsFloyd:N0} ops"
+                : $"O(V³) = {opsFloyd:N0} ops  |  Dijkstra sería O(V²) = {opsDijk:N0} ops");
+
+        txtTiempo.Text = lineas;
+    }
+
+    private static string FormatTiempo(TimeSpan t)
+    {
+        if (t.TotalMilliseconds < 0.001) return "< 0.001 ms";
+        if (t.TotalMilliseconds < 1)     return $"{t.TotalMilliseconds:F4} ms";
+        if (t.TotalSeconds < 1)          return $"{t.TotalMilliseconds:F2} ms";
+        return $"{t.TotalSeconds:F3} s";
+    }
+
+    // =========================================================================
+    // RESULTADOS
+    // =========================================================================
+
+    private void EscribirConclusion(int inicio, int final, List<int> camino, int costo)
+    {
+        txtConclusion.Text = $"Camino más corto de nodo {inicio} → nodo {final}:";
+        if (camino.Count == 0) { txtCaminoCorto.Text = "No existe camino."; txtCostoTotal.Text = "—"; return; }
+        txtCaminoCorto.Text = string.Join(" → ", camino);
+        txtCostoTotal.Text  = DetalleCosto(camino) + " = " + costo;
+    }
+
+    private void MostrarMatrizDistancias(int[,] m)
+    {
+        dgvMatrizDistancias.Columns.Clear(); dgvMatrizDistancias.Rows.Clear();
+        int n = nodos.Count; dgvMatrizDistancias.ColumnCount = n;
+        for (int i = 0; i < n; i++) { dgvMatrizDistancias.Columns[i].Name = (i+1).ToString(); dgvMatrizDistancias.Columns[i].Width = 42; }
+        for (int f = 1; f <= n; f++)
+        {
+            object[] d = new object[n];
+            for (int c = 1; c <= n; c++) d[c-1] = m[f,c] >= INFINITO ? "∞" : m[f,c].ToString();
+            dgvMatrizDistancias.Rows.Add(d);
+            dgvMatrizDistancias.Rows[f-1].HeaderCell.Value = f.ToString();
+        }
+    }
+
+    private void MostrarMatrizSiguiente(int[,] m)
+    {
+        dgvMatrizSiguiente.Columns.Clear(); dgvMatrizSiguiente.Rows.Clear();
+        int n = nodos.Count; dgvMatrizSiguiente.ColumnCount = n;
+        for (int i = 0; i < n; i++) { dgvMatrizSiguiente.Columns[i].Name = (i+1).ToString(); dgvMatrizSiguiente.Columns[i].Width = 42; }
+        for (int f = 1; f <= n; f++)
+        {
+            object[] d = new object[n];
+            for (int c = 1; c <= n; c++) d[c-1] = m[f,c] == -1 ? "—" : m[f,c].ToString();
+            dgvMatrizSiguiente.Rows.Add(d);
+            dgvMatrizSiguiente.Rows[f-1].HeaderCell.Value = f.ToString();
+        }
     }
 
     private int CalcularCostoCamino(List<int> camino)
     {
         int costo = 0;
-
         for (int i = 0; i < camino.Count - 1; i++)
         {
-            Arco arco = arcos
-                .Where(a => a.Origen == camino[i] && a.Destino == camino[i + 1])
-                .OrderBy(a => a.Peso)
-                .First();
-
-            costo += arco.Peso;
+            var a = arcos.Where(x => x.Origen == camino[i] && x.Destino == camino[i+1]).OrderBy(x => x.Peso).FirstOrDefault();
+            if (a != null) costo += a.Peso;
         }
-
         return costo;
     }
 
     private string DetalleCosto(List<int> camino)
     {
-        List<string> pesos = new List<string>();
-
+        var p = new List<string>();
         for (int i = 0; i < camino.Count - 1; i++)
         {
-            Arco arco = arcos
-                .Where(a => a.Origen == camino[i] && a.Destino == camino[i + 1])
-                .OrderBy(a => a.Peso)
-                .First();
-
-            pesos.Add(arco.Peso.ToString());
+            var a = arcos.Where(x => x.Origen == camino[i] && x.Destino == camino[i+1]).OrderBy(x => x.Peso).FirstOrDefault();
+            if (a != null) p.Add(a.Peso.ToString());
         }
-
-        if (pesos.Count == 0)
-            return "0";
-
-        return string.Join(" + ", pesos);
+        return p.Count == 0 ? "0" : string.Join(" + ", p);
     }
+
+    // =========================================================================
+    // GESTIÓN NODOS / ARCOS
+    // =========================================================================
 
     private void ActualizarDesplegables()
     {
-        cboInicio.Items.Clear();
-        cboFinal.Items.Clear();
-        cboEliminarNodo.Items.Clear();
-        cboEliminarArco.Items.Clear();
-
-        foreach (Nodo nodo in nodos.OrderBy(n => n.Id))
-        {
-            cboInicio.Items.Add(nodo.Id);
-            cboFinal.Items.Add(nodo.Id);
-            cboEliminarNodo.Items.Add(nodo.Id);
-        }
-
-        foreach (Arco arco in arcos)
-        {
-            cboEliminarArco.Items.Add(arco.Origen + " -> " + arco.Destino + " (peso " + arco.Peso + ")");
-        }
-
-        if (cboInicio.Items.Count > 0)
-            cboInicio.SelectedIndex = 0;
-
-        if (cboFinal.Items.Count > 0)
-            cboFinal.SelectedIndex = 0;
-
-        if (cboEliminarNodo.Items.Count > 0)
-            cboEliminarNodo.SelectedIndex = 0;
-
-        if (cboEliminarArco.Items.Count > 0)
-            cboEliminarArco.SelectedIndex = 0;
+        cboInicio.Items.Clear(); cboFinal.Items.Clear();
+        cboEliminarNodo.Items.Clear(); cboEliminarArco.Items.Clear();
+        foreach (Nodo n in nodos.OrderBy(n => n.Id))
+        { cboInicio.Items.Add(n.Id); cboFinal.Items.Add(n.Id); cboEliminarNodo.Items.Add(n.Id); }
+        foreach (Arco a in arcos)
+            cboEliminarArco.Items.Add($"{a.Origen} → {a.Destino}  (peso {a.Peso})");
+        if (cboInicio.Items.Count > 0)       cboInicio.SelectedIndex = 0;
+        if (cboFinal.Items.Count > 0)        cboFinal.SelectedIndex  = cboFinal.Items.Count > 1 ? 1 : 0;
+        if (cboEliminarNodo.Items.Count > 0) cboEliminarNodo.SelectedIndex = 0;
+        if (cboEliminarArco.Items.Count > 0) cboEliminarArco.SelectedIndex = 0;
     }
 
     private void EliminarNodo()
     {
-        if (cboEliminarNodo.SelectedItem == null)
-            return;
-
-        int idNodo = Convert.ToInt32(cboEliminarNodo.SelectedItem);
-
-        nodos.RemoveAll(n => n.Id == idNodo);
-        arcos.RemoveAll(a => a.Origen == idNodo || a.Destino == idNodo);
-
-        RenumerarNodos();
-
-        caminoMasCorto.Clear();
-        nodoOrigen = null;
-        txtResultados.Clear();
-        ActualizarDesplegables();
-        lienzo.Invalidate();
+        if (cboEliminarNodo.SelectedItem == null) return;
+        int id = Convert.ToInt32(cboEliminarNodo.SelectedItem);
+        nodos.RemoveAll(n => n.Id == id);
+        arcos.RemoveAll(a => a.Origen == id || a.Destino == id);
+        RenumerarNodos(); InvalidarMatricesFloyd();
+        caminoMasCorto.Clear(); nodoOrigen = null;
+        LimpiarResultados(); ActualizarDesplegables(); lienzo.Invalidate();
     }
 
     private void EliminarArco()
     {
-        if (cboEliminarArco.SelectedIndex < 0)
-            return;
-
-        int indice = cboEliminarArco.SelectedIndex;
-
-        if (indice >= 0 && indice < arcos.Count)
-            arcos.RemoveAt(indice);
-
-        caminoMasCorto.Clear();
-        nodoOrigen = null;
-        txtResultados.Clear();
-        ActualizarDesplegables();
-        lienzo.Invalidate();
+        int idx = cboEliminarArco.SelectedIndex;
+        if (idx < 0 || idx >= arcos.Count) return;
+        arcos.RemoveAt(idx);
+        InvalidarMatricesFloyd(); caminoMasCorto.Clear(); nodoOrigen = null;
+        LimpiarResultados(); ActualizarDesplegables(); lienzo.Invalidate();
     }
 
     private void RenumerarNodos()
     {
-        Dictionary<int, int> cambios = new Dictionary<int, int>();
+        var mapa = new Dictionary<int, int>();
+        for (int i = 0; i < nodos.Count; i++) { mapa[nodos[i].Id] = i + 1; nodos[i].Id = i + 1; }
+        foreach (Arco a in arcos) { a.Origen = mapa[a.Origen]; a.Destino = mapa[a.Destino]; }
+    }
 
-        for (int i = 0; i < nodos.Count; i++)
-        {
-            int idAnterior = nodos[i].Id;
-            int idNuevo = i + 1;
+    private void InvalidarMatricesFloyd()
+    { ultimaDistancia = null; ultimaSiguiente = null; nodosCuandoSeCalculoFloyd = 0; }
 
-            cambios[idAnterior] = idNuevo;
-            nodos[i].Id = idNuevo;
-        }
-
-        foreach (Arco arco in arcos)
-        {
-            arco.Origen = cambios[arco.Origen];
-            arco.Destino = cambios[arco.Destino];
-        }
+    private void LimpiarResultados()
+    {
+        txtResumen.Clear(); txtCaminos.Clear(); txtConclusion.Clear();
+        txtCaminoCorto.Clear(); txtCostoTotal.Clear(); txtTiempo.Clear();
     }
 
     private void Limpiar()
     {
-        nodos.Clear();
-        arcos.Clear();
-        caminoMasCorto.Clear();
-        cboInicio.Items.Clear();
-        cboFinal.Items.Clear();
-        cboEliminarNodo.Items.Clear();
-        cboEliminarArco.Items.Clear();
-        txtResultados.Clear();
-        nodoOrigen = null;
-        lienzo.Invalidate();
+        nodos.Clear(); arcos.Clear(); caminoMasCorto.Clear(); InvalidarMatricesFloyd();
+        cboInicio.Items.Clear(); cboFinal.Items.Clear();
+        cboEliminarNodo.Items.Clear(); cboEliminarArco.Items.Clear();
+        dgvMatrizDistancias.Columns.Clear(); dgvMatrizDistancias.Rows.Clear();
+        dgvMatrizSiguiente.Columns.Clear();  dgvMatrizSiguiente.Rows.Clear();
+        dgvMatrizDistancias.Visible = false; dgvMatrizSiguiente.Visible = false;
+        LimpiarResultados(); nodoOrigen = null; lienzo.Invalidate();
     }
 }

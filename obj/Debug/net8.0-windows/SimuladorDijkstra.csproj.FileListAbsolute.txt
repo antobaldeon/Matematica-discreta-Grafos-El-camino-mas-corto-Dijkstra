@@ -7,6 +7,7 @@ C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug
 C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\SimuladorDijkstra.AssemblyInfoInputs.cache
 C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\SimuladorDijkstra.AssemblyInfo.cs
 C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\SimuladorDijkstra.csproj.CoreCompileInputs.cache
+C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\SimuladorDijkstra.sourcelink.json
 C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\SimuladorDijkstra.dll
 C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\refint\SimuladorDijkstra.dll
 C:\Users\tania\Documents\Tareas de DAD\MATE DISCRETA\SimuladorDijkstra\obj\Debug\net8.0-windows\SimuladorDijkstra.pdb

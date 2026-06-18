@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SimuladorDijkstra")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7e9670161c28fccdf65f8a7b389c1415242f957f")]
 [assembly: System.Reflection.AssemblyProductAttribute("SimuladorDijkstra")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SimuladorDijkstra")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

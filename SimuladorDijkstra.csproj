@@ -5,7 +5,6 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
-    <UseVisualBasic>true</UseVisualBasic>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
